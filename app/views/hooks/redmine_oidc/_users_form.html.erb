@@ -1,13 +1,12 @@
-<% settings = Setting.plugin_redmine_oidc || {} %>
-<% if settings['client_identifier'].present? && User.current.admin? %>
+<% if User.current.admin? && user.persisted? && RedmineOidc::Configuration.configured? %>
   <% links = user.oidc_user_links %>
   <p>
     <label><%= l(:oidc_label_admin_oidc_status) %></label>
     <% if links.any? %>
       <% links.each do |link| %>
         <span class="oidc-admin-link-info">
-          <span class="oidc-issuer"><%= l(:oidc_label_issuer) %>: <%= h(link.issuer) %></span>
-          <span class="oidc-uid"><%= l(:oidc_label_uid) %>: <%= h(link.uid) %></span>
+          <span class="oidc-issuer"><%= l(:oidc_label_issuer) %>: <%= link.issuer %></span>
+          <span class="oidc-uid"><%= l(:oidc_label_uid) %>: <%= link.uid %></span>
           <%= link_to l(:oidc_button_unlink), oidc_admin_unlink_path(link),
                 method: :post,
                 data: { confirm: l(:oidc_confirm_unlink) },

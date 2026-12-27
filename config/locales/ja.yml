@@ -1,0 +1,95 @@
+ja:
+  # Settings sections
+  oidc_legend_provider: "プロバイダ"
+  oidc_legend_login_page: "ログイン画面"
+  oidc_legend_accounts: "アカウント"
+  oidc_legend_security: "セキュリティ"
+
+  # Settings labels
+  oidc_setting_issuer_url: "Issuer URL"
+  oidc_setting_client_identifier: "クライアントID"
+  oidc_setting_client_secret: "クライアントシークレット"
+  oidc_setting_client_secret_clear: "保存済みのシークレットを削除する"
+  oidc_setting_scopes: "スコープ"
+  oidc_setting_extra_authorize_params: "認可リクエストの追加パラメータ"
+  oidc_setting_button_label: "ログインボタンのラベル"
+  oidc_setting_oidc_auto_login: "OIDCで自動ログイン"
+  oidc_setting_oidc_primary_login: "OIDCログインを優先表示"
+  oidc_setting_auto_registration: "アカウントの自動登録"
+  oidc_setting_auto_registration_activate: "自動登録したアカウントを有効にする"
+  oidc_setting_email_matching: "メールアドレスで照合"
+  oidc_setting_require_email_verified: "確認済みのメールアドレスのみ使用"
+  oidc_setting_claim_firstname: "名に使うクレーム"
+  oidc_setting_claim_lastname: "姓に使うクレーム"
+  oidc_setting_twofa_mode: "二要素認証"
+  oidc_setting_acr_values: "要求する認証レベル (acr)"
+  oidc_setting_rp_initiated_logout: "プロバイダからもログアウト"
+  oidc_setting_post_logout_redirect_uri: "ログアウト後のリダイレクトURI"
+
+  oidc_twofa_mode_enforce: "ユーザーが有効にしている場合はRedmineの二要素認証を要求する"
+  oidc_twofa_mode_bypass: "プロバイダを信頼する（Redmineの二要素認証を省略）"
+
+  # Settings hints
+  oidc_hint_issuer_url: "OIDCプロバイダのIssuer URL（例: https://accounts.google.com）。プロバイダが公開しているissuerと一致している必要があります。"
+  oidc_hint_client_secret: "空欄のまま保存すると現在のシークレットを維持します。"
+  oidc_hint_value_from_env: "環境変数 %{name} で設定されています。"
+  oidc_hint_value_from_file: "%{path} で設定されています。"
+  oidc_placeholder_secret_unchanged: "（変更しない）"
+  oidc_hint_scopes: "スペース区切りのOAuthスコープ（既定: openid email profile）。openid は常に要求されます。"
+  oidc_hint_extra_authorize_params: "認可リクエストに追加するプロバイダ固有のパラメータ。1行に1つ key=value の形式で指定します（例: prompt=select_account）。セキュリティに関わるパラメータは上書きできません。"
+  oidc_hint_oidc_auto_login: "Redmineのログイン画面を開いたときに、自動的にOIDCログインを開始します。"
+  oidc_hint_oidc_primary_login: "OIDCボタンを先頭に表示し、ユーザー名とパスワードによるログインは折りたたんで表示します。"
+  oidc_hint_auto_registration: "OIDCで初めてログインしたユーザーのアカウントを自動的に作成します。"
+  oidc_hint_auto_registration_activate: "チェックを外すと、作成したアカウントは管理者が有効にするまで利用できません。"
+  oidc_hint_email_matching: "OIDCアカウントとの紐付けがない場合に、メールアドレスで既存のRedmineユーザーを照合します。"
+  oidc_hint_require_email_verified: "プロバイダが確認済み（email_verifiedクレーム）としたメールアドレスだけを、照合と自動登録に使用します。Microsoft Entra ID のようにこのクレームを送らないプロバイダではチェックを外す必要がありますが、プロバイダ側でメールアドレスを管理している場合に限ってください。"
+  oidc_hint_twofa_mode: "「プロバイダを信頼する」は、プロバイダ側で多要素認証を必須にしている場合だけ選択してください。下の認証レベルの指定も検討してください。"
+  oidc_hint_acr_values: "プロバイダに要求するacr値（スペース区切り）。指定すると、IDトークンにいずれかの値が含まれない限りログインを拒否します。空欄の場合はプロバイダに任せます。"
+  oidc_hint_rp_initiated_logout: "Redmineからログアウトするときに、プロバイダ側のセッションも終了します（OpenID Connect RP-Initiated Logout）。プロバイダが end_session_endpoint を公開している必要があります。"
+  oidc_hint_post_logout_redirect_uri: "ログアウト後にプロバイダがユーザーを戻すURI。プロバイダに登録しておく必要があります。空欄の場合はRedmineのホームページです。"
+  oidc_hint_callback_url: "このURLをOIDCプロバイダのリダイレクトURIに登録してください。"
+  oidc_hint_emergency_login_url: "OIDCへの自動リダイレクトを回避して、Redmineのログインフォームを表示するためのURLです。"
+
+  # Labels
+  oidc_label_or: "または"
+  oidc_label_oidc_account: "OpenID Connect"
+  oidc_label_linked: "紐付け済み"
+  oidc_label_not_linked: "OIDCアカウントは紐付けられていません。"
+  oidc_label_issuer: "Issuer"
+  oidc_label_uid: "ユーザーID"
+  oidc_label_callback_url: "コールバックURL"
+  oidc_label_emergency_login_url: "緊急用ログインURL"
+  oidc_default_button_label: "OpenID Connectでログイン"
+
+  # Buttons
+  oidc_button_link: "OIDCアカウントを紐付け"
+  oidc_button_unlink: "OIDCアカウントの紐付けを解除"
+  oidc_button_local_login: "ローカルアカウントでログイン"
+
+  # Admin labels
+  oidc_label_admin_oidc_status: "OIDC連携"
+
+  # Confirmations
+  oidc_confirm_unlink: "OIDCアカウントの紐付けを解除してもよろしいですか？"
+
+  # Flash messages - success
+  oidc_notice_linked: "OIDCアカウントを紐付けました。"
+  oidc_notice_unlinked: "OIDCアカウントの紐付けを解除しました。"
+  oidc_notice_already_linked: "このOIDCアカウントはすでにあなたのアカウントに紐付けられています。"
+  oidc_admin_notice_unlinked: "OIDCアカウントの紐付けを削除しました。"
+  oidc_notice_account_pending: "アカウントを作成しました。管理者の承認をお待ちください。"
+
+  # Flash messages - warnings
+  oidc_warning_not_linked: "解除するOIDCアカウントの紐付けがありません。"
+
+  # Flash messages - errors
+  oidc_error_not_configured: "OIDCが設定されていません。管理者に連絡してください。"
+  oidc_error_provider_unreachable: "OIDCプロバイダに接続できませんでした。しばらくしてから再度お試しください。"
+  oidc_error_invalid_state: "OIDCの状態が無効です。もう一度ログインしてください。"
+  oidc_error_provider_denied: "プロバイダによって認証が拒否されました: %{message}"
+  oidc_error_missing_code: "プロバイダから認可コードを受け取れませんでした。"
+  oidc_error_callback_failed: "OIDC認証中にエラーが発生しました。もう一度お試しください。"
+  oidc_error_uid_taken: "このOIDCアカウントはすでに別のユーザーに紐付けられています。"
+  oidc_error_no_matching_user: "対応するRedmineアカウントが見つかりませんでした。管理者に連絡してください。"
+  oidc_error_user_inactive: "アカウントが有効ではありません。管理者に連絡してください。"
+  oidc_error_auto_register_failed: "アカウントの自動作成に失敗しました。管理者に連絡してください。"

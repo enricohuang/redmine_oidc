@@ -1,8 +1,5 @@
 <%= stylesheet_link_tag 'oidc', plugin: 'redmine_oidc' %>
-<% settings = Setting.plugin_redmine_oidc || {} %>
-<% local_login = params[:local_login].present? %>
-<% oidc_auto_login_ready = settings['oidc_auto_login'] == '1' && settings['issuer_url'].present? && settings['client_identifier'].present? && settings['client_secret'].present? %>
-<% if settings['oidc_primary_login'] == '1' && !local_login %>
+<% if RedmineOidc::Configuration.configured? && RedmineOidc::Configuration.flag?('oidc_primary_login') && params[:local_login].blank? %>
   <style>
     body.controller-account.action-login #content {
       display: flex;
