@@ -1,7 +1,6 @@
-<% settings = Setting.plugin_redmine_oidc || {} %>
-<% if settings['client_identifier'].present? %>
+<% if RedmineOidc::Configuration.configured? %>
   <% links = user.oidc_user_links %>
-  <% current_issuer = settings['issuer_url'].to_s.chomp('/') %>
+  <% current_issuer = RedmineOidc::Configuration.issuer_url %>
   <% linked_to_current = links.any? { |l| l.issuer == current_issuer } %>
   <div class="splitcontent">
     <div class="splitcontentleft">
@@ -11,8 +10,8 @@
           <% links.each do |link| %>
             <p class="oidc-linked-status">
               <strong><%= l(:oidc_label_linked) %></strong><br/>
-              <span class="oidc-issuer"><%= l(:oidc_label_issuer) %>: <%= h(link.issuer) %></span><br/>
-              <span class="oidc-uid"><%= l(:oidc_label_uid) %>: <%= h(link.uid) %></span>
+              <span class="oidc-issuer"><%= l(:oidc_label_issuer) %>: <%= link.issuer %></span><br/>
+              <span class="oidc-uid"><%= l(:oidc_label_uid) %>: <%= link.uid %></span>
             </p>
             <%= link_to l(:oidc_button_unlink), oidc_unlink_path(id: link.id),
                   method: :post,
@@ -22,7 +21,9 @@
         <% end %>
         <% unless linked_to_current %>
           <p><%= l(:oidc_label_not_linked) %></p>
-          <%= link_to l(:oidc_button_link), oidc_authorize_path, class: 'oidc-link-button' %>
+          <%= link_to l(:oidc_button_link), oidc_link_path,
+                method: :post,
+                class: 'oidc-link-button' %>
         <% end %>
       </fieldset>
     </div>

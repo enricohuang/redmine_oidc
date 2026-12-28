@@ -1,45 +1,39 @@
-require File.expand_path('test/test_helper', Dir.pwd)
+# frozen_string_literal: true
+
+require File.expand_path('../test_helper', __dir__)
 
 class RedmineOidcAutoLoginTest < Redmine::IntegrationTest
+  include OidcTestHelper
+
   def setup
     super
-    Setting.plugin_redmine_oidc = {
-      'issuer_url' => 'http://issuer.example',
-      'client_identifier' => 'redmine-oidc',
-      'client_secret' => 'redmine-secret',
-      'scopes' => 'openid email profile',
-      'button_label' => 'Sign in with OIDC',
-      'oidc_auto_login' => '1',
-      'oidc_primary_login' => '0',
-      'auto_registration' => '0',
-      'email_matching' => '1'
-    }
+    configure_oidc('oidc_auto_login' => '1')
   end
 
-  def test_login_page_includes_auto_login_redirect_when_enabled
+  def test_login_page_redirects_to_oidc_when_enabled
     get '/login', params: {back_url: '/my/page'}
-
-    assert_response :success
-    assert_select 'meta[http-equiv=?][content=?]', 'refresh', '0;url=/oidc/authorize?back_url=%2Fmy%2Fpage'
+    assert_redirected_to '/oidc/authorize?back_url=%2Fmy%2Fpage'
   end
 
   def test_local_login_param_bypasses_auto_login_redirect
     get '/login', params: {local_login: '1'}
 
     assert_response :success
-    assert_select 'meta[http-equiv=?]', 'refresh', 0
     assert_select 'input[name=username]'
   end
 
-  def test_login_page_without_oidc_configuration_does_not_include_auto_redirect
-    Setting.plugin_redmine_oidc = Setting.plugin_redmine_oidc.merge(
-      'client_identifier' => '',
-      'client_secret' => ''
-    )
+  def test_password_login_still_works_when_auto_login_is_enabled
+    post '/login', params: {username: 'jsmith', password: 'jsmith'}
+    assert_redirected_to '/my/page'
+    assert_equal 2, session[:user_id]
+  end
+
+  def test_login_page_without_oidc_configuration_does_not_redirect
+    configure_oidc('oidc_auto_login' => '1', 'client_identifier' => '', 'client_secret' => '')
 
     get '/login'
 
     assert_response :success
-    assert_select 'meta[http-equiv=?]', 'refresh', 0
+    assert_select '.oidc-login-button', 0
   end
 end

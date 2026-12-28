@@ -1,6 +1,10 @@
-require File.expand_path('test/test_helper', Dir.pwd)
+# frozen_string_literal: true
+
+require File.expand_path('../test_helper', __dir__)
 
 class RedmineOidcLoginPageTest < Redmine::IntegrationTest
+  include OidcTestHelper
+
   def plugin_settings(overrides = {})
     {
       'issuer_url' => 'http://issuer.example',

@@ -1,66 +1,157 @@
-<p>
-  <label><%= l(:oidc_setting_issuer_url) %></label>
-  <%= text_field_tag 'settings[issuer_url]', @settings['issuer_url'], size: 60 %>
-  <em class="info"><%= l(:oidc_hint_issuer_url) %></em>
-</p>
+<% cfg = RedmineOidc::Configuration %>
+<% values = cfg::DEFAULTS.merge((@settings || {}).to_h.stringify_keys) %>
+<% external_hint = lambda do |key|
+     case cfg.external_source(key)
+     when :env  then content_tag(:em, l(:oidc_hint_value_from_env, name: cfg::EXTERNAL_KEYS[key]), class: 'info')
+     when :file then content_tag(:em, l(:oidc_hint_value_from_file, path: 'config/redmine_oidc.yml'), class: 'info')
+     end
+   end %>
+<% check_box = lambda do |key|
+     hidden_field_tag("settings[#{key}]", '0', id: nil) +
+       check_box_tag("settings[#{key}]", '1', values[key].to_s == '1')
+   end %>
 
-<p>
-  <label><%= l(:oidc_setting_client_identifier) %></label>
-  <%= text_field_tag 'settings[client_identifier]', @settings['client_identifier'], size: 60 %>
-</p>
+<fieldset class="box tabular">
+  <legend><%= l(:oidc_legend_provider) %></legend>
 
-<p>
-  <label><%= l(:oidc_setting_client_secret) %></label>
-  <%= password_field_tag 'settings[client_secret]', @settings['client_secret'], size: 60 %>
-</p>
+  <p>
+    <label for="settings_issuer_url"><%= l(:oidc_setting_issuer_url) %></label>
+    <%= text_field_tag 'settings[issuer_url]', values['issuer_url'], size: 60, disabled: cfg.external_source('issuer_url').present? %>
+    <em class="info"><%= l(:oidc_hint_issuer_url) %></em>
+    <%= external_hint.call('issuer_url') %>
+  </p>
 
-<p>
-  <label><%= l(:oidc_setting_scopes) %></label>
-  <%= text_field_tag 'settings[scopes]', @settings['scopes'], size: 60 %>
-  <em class="info"><%= l(:oidc_hint_scopes) %></em>
-</p>
+  <p>
+    <label for="settings_client_identifier"><%= l(:oidc_setting_client_identifier) %></label>
+    <%= text_field_tag 'settings[client_identifier]', values['client_identifier'], size: 60, disabled: cfg.external_source('client_identifier').present? %>
+    <%= external_hint.call('client_identifier') %>
+  </p>
 
-<p>
-  <label><%= l(:oidc_setting_button_label) %></label>
-  <%= text_field_tag 'settings[button_label]', @settings['button_label'], size: 60 %>
-</p>
+  <p>
+    <label for="settings_client_secret"><%= l(:oidc_setting_client_secret) %></label>
+    <%# The stored secret is never sent back to the browser. %>
+    <%= password_field_tag 'settings[client_secret]', nil, size: 60, autocomplete: 'new-password',
+          placeholder: (values['client_secret'].present? ? l(:oidc_placeholder_secret_unchanged) : nil),
+          disabled: cfg.external_source('client_secret').present? %>
+    <% if cfg.external_source('client_secret') %>
+      <%= external_hint.call('client_secret') %>
+    <% else %>
+      <em class="info"><%= l(:oidc_hint_client_secret) %></em>
+      <% if values['client_secret'].present? %>
+        <label class="inline"><%= check_box_tag 'settings[client_secret_clear]', '1', false %> <%= l(:oidc_setting_client_secret_clear) %></label>
+      <% end %>
+    <% end %>
+  </p>
 
-<p>
-  <label><%= l(:oidc_setting_oidc_auto_login) %></label>
-  <%= hidden_field_tag 'settings[oidc_auto_login]', '0' %>
-  <%= check_box_tag 'settings[oidc_auto_login]', '1', @settings['oidc_auto_login'] == '1' %>
-  <em class="info"><%= l(:oidc_hint_oidc_auto_login) %></em>
-</p>
+  <p>
+    <label for="settings_scopes"><%= l(:oidc_setting_scopes) %></label>
+    <%= text_field_tag 'settings[scopes]', values['scopes'], size: 60 %>
+    <em class="info"><%= l(:oidc_hint_scopes) %></em>
+  </p>
 
-<p>
-  <label><%= l(:oidc_setting_oidc_primary_login) %></label>
-  <%= hidden_field_tag 'settings[oidc_primary_login]', '0' %>
-  <%= check_box_tag 'settings[oidc_primary_login]', '1', @settings['oidc_primary_login'] == '1' %>
-  <em class="info"><%= l(:oidc_hint_oidc_primary_login) %></em>
-</p>
+  <p>
+    <label for="settings_extra_authorize_params"><%= l(:oidc_setting_extra_authorize_params) %></label>
+    <%= text_area_tag 'settings[extra_authorize_params]', values['extra_authorize_params'], rows: 3, cols: 60 %>
+    <em class="info"><%= l(:oidc_hint_extra_authorize_params) %></em>
+  </p>
+</fieldset>
 
-<p>
-  <label><%= l(:oidc_setting_auto_registration) %></label>
-  <%= hidden_field_tag 'settings[auto_registration]', '0' %>
-  <%= check_box_tag 'settings[auto_registration]', '1', @settings['auto_registration'] == '1' %>
-  <em class="info"><%= l(:oidc_hint_auto_registration) %></em>
-</p>
+<fieldset class="box tabular">
+  <legend><%= l(:oidc_legend_login_page) %></legend>
 
-<p>
-  <label><%= l(:oidc_setting_email_matching) %></label>
-  <%= hidden_field_tag 'settings[email_matching]', '0' %>
-  <%= check_box_tag 'settings[email_matching]', '1', @settings['email_matching'] == '1' %>
-  <em class="info"><%= l(:oidc_hint_email_matching) %></em>
-</p>
+  <p>
+    <label for="settings_button_label"><%= l(:oidc_setting_button_label) %></label>
+    <%= text_field_tag 'settings[button_label]', values['button_label'], size: 60 %>
+  </p>
+
+  <p>
+    <label for="settings_oidc_auto_login"><%= l(:oidc_setting_oidc_auto_login) %></label>
+    <%= check_box.call('oidc_auto_login') %>
+    <em class="info"><%= l(:oidc_hint_oidc_auto_login) %></em>
+  </p>
+
+  <p>
+    <label for="settings_oidc_primary_login"><%= l(:oidc_setting_oidc_primary_login) %></label>
+    <%= check_box.call('oidc_primary_login') %>
+    <em class="info"><%= l(:oidc_hint_oidc_primary_login) %></em>
+  </p>
+</fieldset>
+
+<fieldset class="box tabular">
+  <legend><%= l(:oidc_legend_accounts) %></legend>
+
+  <p>
+    <label for="settings_email_matching"><%= l(:oidc_setting_email_matching) %></label>
+    <%= check_box.call('email_matching') %>
+    <em class="info"><%= l(:oidc_hint_email_matching) %></em>
+  </p>
+
+  <p>
+    <label for="settings_require_email_verified"><%= l(:oidc_setting_require_email_verified) %></label>
+    <%= check_box.call('require_email_verified') %>
+    <em class="info"><%= l(:oidc_hint_require_email_verified) %></em>
+  </p>
+
+  <p>
+    <label for="settings_auto_registration"><%= l(:oidc_setting_auto_registration) %></label>
+    <%= check_box.call('auto_registration') %>
+    <em class="info"><%= l(:oidc_hint_auto_registration) %></em>
+  </p>
+
+  <p>
+    <label for="settings_auto_registration_activate"><%= l(:oidc_setting_auto_registration_activate) %></label>
+    <%= check_box.call('auto_registration_activate') %>
+    <em class="info"><%= l(:oidc_hint_auto_registration_activate) %></em>
+  </p>
+
+  <p>
+    <label for="settings_claim_firstname"><%= l(:oidc_setting_claim_firstname) %></label>
+    <%= text_field_tag 'settings[claim_firstname]', values['claim_firstname'], size: 30 %>
+  </p>
+
+  <p>
+    <label for="settings_claim_lastname"><%= l(:oidc_setting_claim_lastname) %></label>
+    <%= text_field_tag 'settings[claim_lastname]', values['claim_lastname'], size: 30 %>
+  </p>
+</fieldset>
+
+<fieldset class="box tabular">
+  <legend><%= l(:oidc_legend_security) %></legend>
+
+  <p>
+    <label for="settings_twofa_mode"><%= l(:oidc_setting_twofa_mode) %></label>
+    <%= select_tag 'settings[twofa_mode]',
+          options_for_select(cfg::TWOFA_MODES.map { |m| [l(:"oidc_twofa_mode_#{m}"), m] }, values['twofa_mode']) %>
+    <em class="info"><%= l(:oidc_hint_twofa_mode) %></em>
+  </p>
+
+  <p>
+    <label for="settings_acr_values"><%= l(:oidc_setting_acr_values) %></label>
+    <%= text_field_tag 'settings[acr_values]', values['acr_values'], size: 60 %>
+    <em class="info"><%= l(:oidc_hint_acr_values) %></em>
+  </p>
+
+  <p>
+    <label for="settings_rp_initiated_logout"><%= l(:oidc_setting_rp_initiated_logout) %></label>
+    <%= check_box.call('rp_initiated_logout') %>
+    <em class="info"><%= l(:oidc_hint_rp_initiated_logout) %></em>
+  </p>
+
+  <p>
+    <label for="settings_post_logout_redirect_uri"><%= l(:oidc_setting_post_logout_redirect_uri) %></label>
+    <%= text_field_tag 'settings[post_logout_redirect_uri]', values['post_logout_redirect_uri'], size: 60, placeholder: home_url %>
+    <em class="info"><%= l(:oidc_hint_post_logout_redirect_uri) %></em>
+  </p>
+</fieldset>
 
 <fieldset class="box">
   <legend><%= l(:oidc_label_callback_url) %></legend>
-  <code><%= "#{Setting.protocol}://#{Setting.host_name}/oidc/callback" %></code>
+  <code><%= oidc_callback_url(OidcController.default_url_options) %></code>
   <em class="info"><%= l(:oidc_hint_callback_url) %></em>
 </fieldset>
 
 <fieldset class="box">
   <legend><%= l(:oidc_label_emergency_login_url) %></legend>
-  <code><%= "#{Setting.protocol}://#{Setting.host_name}#{signin_path(local_login: 1)}" %></code>
+  <code><%= signin_url(OidcController.default_url_options.merge(local_login: 1)) %></code>
   <em class="info"><%= l(:oidc_hint_emergency_login_url) %></em>
 </fieldset>
