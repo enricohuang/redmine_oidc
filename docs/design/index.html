@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>redmine_oidc 2.0 設計図</title>
+<meta name="claude:search" content="Redmine の OpenID Connect ログインプラグイン redmine_oidc 2.0 をソースコードから読み解いた設計図です。部品の全体図、ログインのシーケンス図、リクエストごとの入口から呼ばれるメソッドをファイルと行番号つきでたどれるコールツリー、セッションの使い方、エラー処理、セキュリティ対策の対応表を載せています。白黒にミント色を差した技術ドキュメント風のページです。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+JP:wght@400;700&family=Space+Grotesk:wght@700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c0c0c);--ink:light-dark(#111111,#f1f1f1);--mute:light-dark(#5b5b5b,#a8a8a8);--line:light-dark(#d4d4d4,#3a3a3a);--mint:#b8f5d0;--mintink:light-dark(#111111,#b8f5d0);--panel:light-dark(#f6f6f6,#161616);--chip:light-dark(#ececec,#262626)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Inter,"Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:"Space Grotesk","Noto Sans JP",sans-serif;line-height:1.15;margin:0}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:12px}
+h3{font-size:19px;margin:34px 0 6px}
+p{margin:8px 0;max-width:72ch}
+code,pre,.m,.f{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+code{font-size:.92em;overflow-wrap:anywhere}
+.hero{background:var(--mint);color:#111}
+.hero p{font-size:17px}
+.entries{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;margin-top:22px}
+.entries div{background:#fff;padding:14px 16px;border-radius:10px}
+.entries b{display:block;font-size:15px}
+.entries span{font-size:14px;color:#333}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;padding:10px 12px;border-radius:8px;font-size:14px}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--chip);outline:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:2}}
+figure{margin:18px 0 0}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px;max-width:80ch}
+.fig{overflow-x:auto;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg)}
+svg{display:block;width:100%;height:auto;color:var(--ink)}
+.fig svg.arch{min-width:640px}
+.fig svg.seq{min-width:620px}
+svg text{font-family:Inter,"Noto Sans JP",sans-serif;fill:currentColor}
+svg .t{font-size:14px;font-weight:600}
+svg .s{font-size:11.5px;fill:var(--mute)}
+svg .bx{fill:var(--bg);stroke:currentColor;stroke-width:1.2}
+svg .pv{fill:var(--mint);stroke:none}
+svg .pv-t{fill:#111}
+svg .ep{fill:#fff;stroke:#111;stroke-width:1}
+svg .ar{fill:none;stroke:currentColor;stroke-width:1.3}
+svg .dash{stroke-dasharray:5 4}
+svg .thick{stroke-width:3}
+svg .ctr{fill:none;stroke:var(--line);stroke-width:1.5;stroke-dasharray:6 5}
+svg .life{stroke:var(--line);stroke-width:1.5}
+svg .selfb{fill:var(--panel);stroke:var(--line)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px;color:var(--mute);margin:10px 0 0}
+.tag{display:inline-block;font:600 11.5px/1.6 Inter,"Noto Sans JP",sans-serif;padding:0 7px;border-radius:5px;margin-left:6px;vertical-align:1px;background:var(--chip);color:var(--ink)}
+.tag.http{background:var(--mint);color:#111}
+.tag.patch{background:transparent;border:1px solid currentColor}
+.tag.gem{background:transparent;border:1px dashed currentColor}
+.tag.br{background:var(--ink);color:var(--bg)}
+.panel{background:var(--panel);border-radius:12px;padding:16px 18px 14px;margin-top:10px}
+.tree,.tree ul{list-style:none;margin:0;padding:0}
+.tree ul{padding-left:20px}
+.tree li{position:relative;padding:4px 0 4px 18px}
+.tree li::before{content:"";position:absolute;left:0;top:0;bottom:0;border-left:1px solid var(--line)}
+.tree li:last-child::before{bottom:auto;height:17px}
+.tree li::after{content:"";position:absolute;left:0;top:17px;width:13px;border-top:1px solid var(--line)}
+.tree>li{padding-left:0}.tree>li::before,.tree>li::after{display:none}
+.m{font-size:14.5px;font-weight:600}
+.f{font-size:12.5px;color:var(--mute);margin-left:8px;white-space:nowrap}
+.d{font-size:14px;color:var(--mute);line-height:1.5}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:600;font-size:14px;color:var(--mute)}
+td code{font-size:13.5px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}
+.big{font:700 15px/1.4 "Space Grotesk","Noto Sans JP",sans-serif}
+ul.plain{margin:8px 0;padding-left:20px}
+ul.plain li{margin:4px 0}
+footer{font-size:13px;color:var(--mute)}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.f{white-space:normal}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band hero">
+  <div class="wrap">
+    <h1>redmine_oidc 2.0 設計図</h1>
+    <p>プラグインのコードが動き出す入口は 4 種類だけです。起動時の <code>init.rb</code>、自前のルート <code>/oidc/*</code>、prepend で差し込んだ Redmine 本体のメソッド、ビューフックです。ログイン処理の本体は <code>OidcController#callback</code> にあり、そこから <code>OidcClient</code>（通信）と <code>IdTokenVerifier</code>（検証）を呼びます。</p>
+    <div class="entries">
+      <div><b>1. 起動時</b><span><code>init.rb</code>：設定の登録、フック登録、3 つのパッチを prepend</span></div>
+      <div><b>2. 自前のルート</b><span><code>OidcController</code> の authorize / callback / link / unlink / admin_unlink</span></div>
+      <div><b>3. 本体メソッドの差し替え</b><span><code>login</code>・<code>logout</code>・<code>successful_authentication</code>・<code>check_twofa_activation</code>・設定の <code>plugin</code></span></div>
+      <div><b>4. ビューフック</b><span>ログイン画面のボタン、個人設定・ユーザー編集の紐付け欄、CSS</span></div>
+    </div>
+  </div>
+</header>
+
+<nav class="scroll" aria-label="目次">
+  <a href="#arch">全体図</a><a href="#entry">入口一覧</a><a href="#seq">ログインの流れ</a><a href="#trees">コールツリー</a><a href="#session">セッション</a><a href="#errors">エラー処理</a><a href="#security">安全対策</a><a href="#parts">部品一覧</a>
+</nav>
+
+<section class="band" id="arch">
+  <div class="wrap">
+    <h2>全体図：ブラウザ、Redmine、プロバイダの 3 者で動く</h2>
+    <p>Redmine の中では、本体のコントローラにパッチを重ねた部分と、プラグイン独自の <code>OidcController</code> が入口です。プロバイダとの通信は <code>OidcClient</code> だけが行います。</p>
+    <figure>
+      <div class="fig">
+        <svg class="arch" viewBox="0 0 980 560" role="img" aria-label="ブラウザは Redmine の AccountController、SettingsController、OidcController にリクエストを送り、リダイレクトでプロバイダの画面へ移る。Redmine 内では OidcController が OidcClient を使い、OidcClient だけがプロバイダと HTTPS で直接通信する。">
+          <defs>
+            <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+          </defs>
+          <!-- redirect route -->
+          <path class="ar dash" d="M50 84V24H875V84" marker-end="url(#a)"/>
+          <text class="s" x="470" y="17" text-anchor="middle">302 リダイレクトでプロバイダの画面へ（ログイン・同意、ログアウト）</text>
+          <!-- Redmine container -->
+          <rect class="ctr" x="160" y="40" width="600" height="500" rx="12"/>
+          <text class="s" x="176" y="532">Redmine プロセス（Rails）</text>
+          <!-- settings route -->
+          <path class="ar" d="M100 84V64H658V84" marker-end="url(#a)"/>
+          <text class="s" x="380" y="58" text-anchor="middle">/settings/plugin/redmine_oidc（管理者）</text>
+          <!-- browser -->
+          <rect class="bx" x="20" y="84" width="110" height="436" rx="10"/>
+          <text class="t" x="75" y="300" text-anchor="middle">ブラウザ</text>
+          <!-- row 1: core controllers -->
+          <rect class="bx" x="176" y="84" width="176" height="64" rx="8"/>
+          <text class="t" x="264" y="110" text-anchor="middle">AccountController</text>
+          <text class="s" x="264" y="130" text-anchor="middle">+ AccountControllerPatch</text>
+          <rect class="bx" x="364" y="84" width="196" height="64" rx="8"/>
+          <text class="t" x="462" y="110" text-anchor="middle">ApplicationController</text>
+          <text class="s" x="462" y="130" text-anchor="middle">+ ApplicationControllerPatch</text>
+          <rect class="bx" x="572" y="84" width="172" height="64" rx="8"/>
+          <text class="t" x="658" y="110" text-anchor="middle">SettingsController</text>
+          <text class="s" x="658" y="130" text-anchor="middle">+ SettingsControllerPatch</text>
+          <!-- row 2 -->
+          <rect class="bx" x="176" y="190" width="280" height="76" rx="8"/>
+          <text class="t" x="316" y="216" text-anchor="middle">OidcController</text>
+          <text class="s" x="316" y="236" text-anchor="middle">authorize · callback</text>
+          <text class="s" x="316" y="252" text-anchor="middle">link · unlink · admin_unlink</text>
+          <rect class="bx" x="476" y="190" width="268" height="76" rx="8"/>
+          <text class="t" x="610" y="216" text-anchor="middle">Hooks（ViewListener）</text>
+          <text class="s" x="610" y="236" text-anchor="middle">ログイン画面 · 個人設定</text>
+          <text class="s" x="610" y="252" text-anchor="middle">ユーザー編集 · head の CSS</text>
+          <!-- row 3 -->
+          <rect class="bx" x="176" y="310" width="176" height="60" rx="8"/>
+          <text class="t" x="264" y="336" text-anchor="middle">OidcClient</text>
+          <text class="s" x="264" y="355" text-anchor="middle">通信 · discovery · PKCE</text>
+          <rect class="bx" x="364" y="310" width="196" height="60" rx="8"/>
+          <text class="t" x="462" y="336" text-anchor="middle">IdTokenVerifier</text>
+          <text class="s" x="462" y="355" text-anchor="middle">JWT の署名とクレーム検証</text>
+          <rect class="bx" x="572" y="310" width="172" height="60" rx="8"/>
+          <text class="t" x="658" y="336" text-anchor="middle">Configuration</text>
+          <text class="s" x="658" y="355" text-anchor="middle">ENV &gt; YAML &gt; DB</text>
+          <!-- row 4 -->
+          <rect class="bx" x="176" y="400" width="176" height="52" rx="8"/>
+          <text class="t" x="264" y="422" text-anchor="middle">SessionData</text>
+          <text class="s" x="264" y="440" text-anchor="middle">OIDC ログインの印</text>
+          <rect class="bx" x="364" y="400" width="196" height="52" rx="8"/>
+          <text class="t" x="462" y="422" text-anchor="middle">OidcUserLink</text>
+          <text class="s" x="462" y="440" text-anchor="middle">issuer + sub → ユーザー</text>
+          <rect class="bx" x="572" y="400" width="172" height="52" rx="8"/>
+          <text class="t" x="658" y="422" text-anchor="middle">Rails.cache</text>
+          <text class="s" x="658" y="440" text-anchor="middle">discovery · JWKS（1 時間）</text>
+          <!-- row 5 -->
+          <rect class="bx" x="176" y="470" width="384" height="44" rx="8"/>
+          <text class="s" x="368" y="497" text-anchor="middle">DB：settings · oidc_user_links · tokens</text>
+          <rect class="bx" x="572" y="470" width="172" height="44" rx="8"/>
+          <text class="s" x="658" y="497" text-anchor="middle">セッション Cookie</text>
+          <!-- browser arrows -->
+          <path class="ar" d="M130 116H176" marker-end="url(#a)"/>
+          <text class="s" x="124" y="110" text-anchor="end">/login /logout</text>
+          <path class="ar" d="M130 228H176" marker-end="url(#a)"/>
+          <text class="s" x="124" y="222" text-anchor="end">/oidc/*</text>
+          <!-- controller -> client -->
+          <path class="ar" d="M264 266V310" marker-end="url(#a)"/>
+          <text class="s" x="272" y="292">new して呼ぶ</text>
+          <path class="ar" d="M352 340H364" marker-end="url(#a)"/>
+          <!-- client -> provider -->
+          <path class="ar thick" d="M300 370V386H790" marker-end="url(#a)"/>
+          <text class="s" x="372" y="381">HTTPS で直接通信：discovery · token · userinfo · jwks</text>
+          <!-- provider -->
+          <rect class="pv" x="790" y="84" width="170" height="436" rx="12"/>
+          <text class="t pv-t" x="875" y="112" text-anchor="middle">OIDC プロバイダ</text>
+          <text class="s pv-t" x="875" y="130" text-anchor="middle">Keycloak · Entra ID · DOT など</text>
+          <g>
+            <rect class="ep" x="801" y="150" width="148" height="34" rx="6"/><text class="s pv-t" x="875" y="171" text-anchor="middle">discovery</text>
+            <rect class="ep" x="801" y="196" width="148" height="34" rx="6"/><text class="s pv-t" x="875" y="217" text-anchor="middle">authorize（ログイン画面）</text>
+            <rect class="ep" x="801" y="242" width="148" height="34" rx="6"/><text class="s pv-t" x="875" y="263" text-anchor="middle">token</text>
+            <rect class="ep" x="801" y="288" width="148" height="34" rx="6"/><text class="s pv-t" x="875" y="309" text-anchor="middle">userinfo</text>
+            <rect class="ep" x="801" y="334" width="148" height="34" rx="6"/><text class="s pv-t" x="875" y="355" text-anchor="middle">jwks（公開鍵）</text>
+            <rect class="ep" x="801" y="400" width="148" height="34" rx="6"/><text class="s pv-t" x="875" y="421" text-anchor="middle">end_session</text>
+          </g>
+        </svg>
+      </div>
+      <figcaption>細い矢印はブラウザからのリクエスト、点線はブラウザ経由のリダイレクト、太線は Redmine からプロバイダへの直接通信です。Configuration と SessionData はほぼすべての部品から参照されるため、矢印は省略しています。OidcClient は discovery と JWKS を Rails.cache に保存し、OidcController は OidcUserLink を通じて DB を読み書きします。</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" id="entry" style="padding-top:0">
+  <div class="wrap">
+    <h2>入口一覧：Redmine から呼ばれる場所はここだけ</h2>
+    <table class="stack">
+      <thead><tr><th>きっかけ</th><th>Redmine 側の呼び出し元</th><th>プラグインの入口</th><th>ファイル</th></tr></thead>
+      <tbody id="entryRows"></tbody>
+    </table>
+    <p class="legend">ファイルのパスは <code>redmine_oidc/</code> からの相対パスです。行番号はコミット <code>a85b43c</code> のものです。</p>
+  </div>
+</section>
+
+<section class="band" id="seq" style="padding-top:0">
+  <div class="wrap">
+    <h2>ログインの流れ：ブラウザが 2 往復し、裏で 4 回通信する</h2>
+    <p>利用者の目に見えるのは「ボタンを押す → プロバイダでログイン → Redmine に戻る」だけです。その裏で Redmine はプロバイダと直接通信し、ID トークンを検証します。</p>
+    <figure>
+      <div class="fig"><svg class="seq" id="seqSvg" role="img" aria-label="ログインのシーケンス。ブラウザが /oidc/authorize を開き、Redmine は state・nonce・PKCE を付けてプロバイダへリダイレクトする。プロバイダでログインすると /oidc/callback に code が返り、Redmine は code をトークンに交換し、署名と nonce を検証して、ユーザーを特定してログインさせる。"></svg></div>
+      <figcaption>実線はリクエスト、点線は応答またはリダイレクトです。discovery・jwks・userinfo への応答の矢印は省略しています。discovery と jwks はキャッシュがあれば通信しません。灰色の箱は Redmine 内部の処理です。</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" id="trees" style="padding-top:0">
+  <div class="wrap">
+    <h2>コールツリー：入口ごとに、呼ばれる順にたどる</h2>
+    <div class="legend">
+      <span><span class="tag patch">prepend</span> 本体メソッドを差し替えた場所</span>
+      <span><span class="tag">本体</span> Redmine 本体のコード</span>
+      <span><span class="tag http">HTTP</span> プロバイダへの通信</span>
+      <span><span class="tag gem">jwt gem</span> 外部ライブラリ</span>
+      <span><span class="tag br">ブラウザ</span> ブラウザの移動</span>
+    </div>
+    <div id="treeHost"></div>
+  </div>
+</section>
+
+<section class="band" id="session" style="padding-top:0">
+  <div class="wrap">
+    <h2>セッション：4 つのキーで状態を受け渡す</h2>
+    <p>プロバイダへ行って戻ってくる間の状態と、「OIDC でログインした」という印は、Redmine のセッション（Cookie）に保存します。</p>
+    <table class="stack">
+      <thead><tr><th>キー</th><th>書く場所</th><th>消える場所</th><th>中身と用途</th></tr></thead>
+      <tbody id="sessRows"></tbody>
+    </table>
+    <p class="legend">ログイン成功時に本体の <code>logged_user=</code> が <code>reset_session</code> を実行するため、それより前に入れた値はすべて消えます。2FA を挟むときは、<code>:oidc_pending_login</code> に退避しておき、2FA 成功後にパッチが戻します。</p>
+  </div>
+</section>
+
+<section class="band" id="errors" style="padding-top:0">
+  <div class="wrap">
+    <h2>エラー処理：独自の例外 2 種を、入口でまとめて受け止める</h2>
+    <div class="two">
+      <div>
+        <p class="big">例外の種類（<code>lib/redmine_oidc.rb</code>）</p>
+        <ul class="plain">
+          <li><code>RedmineOidc::Error</code>：親クラス
+            <ul class="plain">
+              <li><code>ProviderError</code>：接続できない、HTTP エラー、JSON が壊れている、設定が足りない、https でない</li>
+              <li><code>ValidationError</code>：署名・iss・aud・nonce・acr などの検証失敗、userinfo の sub 不一致</li>
+            </ul>
+          </li>
+        </ul>
+        <p>通信系の例外（<code>SocketError</code>、<code>Timeout::Error</code>、SSL エラーなど）は <code>request_json</code> が、<code>JWT::DecodeError</code> は <code>IdTokenVerifier#verify!</code> が、それぞれ上の 2 種に変換します。</p>
+      </div>
+      <div>
+        <p class="big">受け止める場所と、その後の動き</p>
+        <table class="stack">
+          <thead><tr><th>場所</th><th>動き</th></tr></thead>
+          <tbody id="errRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="security" style="padding-top:0">
+  <div class="wrap">
+    <h2>安全対策：どの攻撃を、どのコードで防いでいるか</h2>
+    <table class="stack">
+      <thead><tr><th>防ぐもの</th><th>仕組み</th><th>コード</th></tr></thead>
+      <tbody id="secRows"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="band" id="parts" style="padding-top:0">
+  <div class="wrap">
+    <h2>部品一覧</h2>
+    <table class="stack">
+      <thead><tr><th>ファイル</th><th>役割</th><th>主なメソッド</th></tr></thead>
+      <tbody id="partRows"></tbody>
+    </table>
+    <footer><p>ブランチ feature/v2-security-redmine7（コミット a85b43c）のソースコードを読んで作成しました。Redmine 本体の行番号は Redmine 7.0 系のものです。</p></footer>
+  </div>
+</section>
+
+<script>
+{
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+const row = cells => '<tr>' + cells.map(c => '<td>' + c + '</td>').join('') + '</tr>';
+const cd = s => '<code>' + esc(s) + '</code>';
+
+/* ---------- entry points ---------- */
+const entries = [
+  ['Redmine の起動（開発モードではコード変更のたび）', 'PluginLoader が to_prepare の中で init.rb を load', 'init.rb 全体', 'init.rb:6-31'],
+  ['ルーティングの読み込み', '本体 config/routes.rb:453 がプラグインの routes.rb を読む', '/oidc/authorize ほか 5 ルート', 'config/routes.rb:3-7'],
+  ['GET /oidc/authorize', 'ルーティング', 'OidcController#authorize', 'app/controllers/oidc_controller.rb:19'],
+  ['GET /oidc/callback', 'ルーティング（プロバイダからのリダイレクト）', 'OidcController#callback', 'app/controllers/oidc_controller.rb:34'],
+  ['POST /oidc/link', 'ルーティング（個人設定のボタン）', 'OidcController#link', 'app/controllers/oidc_controller.rb:29'],
+  ['POST /oidc/unlink、/oidc/admin_unlink/:id', 'ルーティング（個人設定・ユーザー編集のボタン）', 'OidcController#unlink、#admin_unlink', 'app/controllers/oidc_controller.rb:74, 86'],
+  ['GET/POST /login', '本体 AccountController#login（prepend で先に呼ばれる）', 'AccountControllerPatch#login', 'lib/redmine_oidc/account_controller_patch.rb:8'],
+  ['POST /logout', '本体 AccountController#logout', 'AccountControllerPatch#logout', 'lib/redmine_oidc/account_controller_patch.rb:19'],
+  ['2FA コードの確認成功', '本体 AccountController#twofa → handle_active_user', 'AccountControllerPatch#successful_authentication', 'lib/redmine_oidc/account_controller_patch.rb:34'],
+  ['すべてのリクエスト', '本体 ApplicationController の before_action', 'ApplicationControllerPatch#check_twofa_activation', 'lib/redmine_oidc/application_controller_patch.rb:8'],
+  ['GET/POST /settings/plugin/redmine_oidc', '本体 SettingsController#plugin', 'SettingsControllerPatch#plugin', 'lib/redmine_oidc/settings_controller_patch.rb:9'],
+  ['画面の描画', '本体ビューの call_hook（4 か所）', 'Hooks → app/views/hooks/redmine_oidc/*.erb', 'lib/redmine_oidc/hooks.rb:5-12']
+];
+$('entryRows').innerHTML = entries.map(e => row([esc(e[0]), esc(e[1]), cd(e[2]), '<span class="f" style="margin:0">' + esc(e[3]) + '</span>'])).join('');
+
+/* ---------- sequence diagram ---------- */
+const X = {B: 110, R: 450, P: 790};
+const steps = [
+  ['B','R','GET /oidc/authorize'],
+  ['R','P','GET .well-known/openid-configuration（1 時間キャッシュ）'],
+  ['R','R','start_flow：state · nonce · code_verifier をセッションへ'],
+  ['R','B','302 → authorize?…state · nonce · code_challenge', 1],
+  ['B','P','GET authorize'],
+  ['P','P','ログイン・同意'],
+  ['P','B','302 → /oidc/callback?code&state', 1],
+  ['B','R','GET /oidc/callback?code&state'],
+  ['R','R','valid_flow?：state の照合 · 600 秒以内か'],
+  ['R','P','POST token（code · code_verifier · client_secret）'],
+  ['P','R','id_token · access_token', 1],
+  ['R','P','GET jwks（未知の kid なら取り直す）'],
+  ['R','R','IdTokenVerifier：署名 · iss · aud · exp · nonce'],
+  ['R','P','GET userinfo（Bearer access_token）'],
+  ['R','R','handle_login：リンク → メール照合 → 自動登録'],
+  ['R','B','302 → マイページ（2FA 有効なら確認画面）', 1]
+];
+{
+  const top = 64, gap = 38, H = top + steps.length * gap + 16;
+  let s = `<defs><marker id="sa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>`;
+  const heads = [['B','ブラウザ'],['R','Redmine（OidcController）'],['P','OIDC プロバイダ']];
+  heads.forEach(([k, name]) => {
+    const w = k === 'R' ? 220 : 150;
+    s += `<line class="life" x1="${X[k]}" y1="46" x2="${X[k]}" y2="${H - 6}"/>`;
+    s += `<rect class="${k === 'P' ? 'pv' : 'bx'}" x="${X[k] - w/2}" y="8" width="${w}" height="38" rx="8"/>`;
+    s += `<text class="t${k === 'P' ? ' pv-t' : ''}" x="${X[k]}" y="32" text-anchor="middle">${esc(name)}</text>`;
+  });
+  steps.forEach(([a, b, label, dashed], i) => {
+    const y = top + i * gap + 18;
+    if (a === b) {
+      const w = 300;
+      s += `<rect class="selfb" x="${X[a] - w/2}" y="${y - 15}" width="${w}" height="26" rx="6"/>`;
+      s += `<text class="s" x="${X[a]}" y="${y + 3}" text-anchor="middle" style="fill:currentColor">${esc(label)}</text>`;
+    } else {
+      const dir = X[b] > X[a] ? 1 : -1;
+      const x1 = X[a] + dir * 4, x2 = X[b] - dir * 4;
+      s += `<line class="ar${dashed ? ' dash' : ''}" x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" marker-end="url(#sa)"/>`;
+      s += `<text class="s" x="${(X[a] + X[b]) / 2}" y="${y - 6}" text-anchor="middle" style="fill:currentColor">${esc(label)}</text>`;
+    }
+    s += `<text class="s" x="14" y="${y + 4}">${i + 1}</text>`;
+  });
+  const svg = $('seqSvg');
+  svg.setAttribute('viewBox', `0 0 900 ${H}`);
+  svg.innerHTML = s;
+}
+
+/* ---------- call trees ---------- */
+const N = (m, f, d, k, c) => ({m, f, d, k, c});
+const TAG = {core: ['', '本体'], http: ['http', 'HTTP'], patch: ['patch', 'prepend'], gem: ['gem', 'jwt gem'], br: ['br', 'ブラウザ']};
+const OC = 'oidc_controller.rb:', CL = 'oidc_client.rb:', IV = 'id_token_verifier.rb:', AP = 'account_controller_patch.rb:', CF = 'configuration.rb:', SD = 'session_data.rb:';
+
+const discoveryTree = N('discovery', CL + '53', 'インスタンス内で 1 回、Rails.cache に 1 時間保存（キーは issuer の SHA256）', null, [
+  N('cached("discovery")', CL + '256', 'キャッシュがなければ次を実行'),
+  N('fetch_discovery', CL + '163', null, null, [
+    N('parse_endpoint', CL + '205', 'https 以外を拒否（localhost などは例外）'),
+    N('request_json  GET {issuer}/.well-known/openid-configuration', CL + '224', null, 'http'),
+    N('issuer の一致チェック', CL + '170', '公開された issuer と設定値が違えば ProviderError（mix-up 対策）'),
+    N('authorization / token / jwks の各 endpoint があるか', CL + '174')
+  ])
+]);
+
+const trees = [
+  {id: 'boot', h: 'A. 起動：init.rb が部品をつなぐ', p: 'Redmine の起動時に 1 回、開発モードではコードの再読み込みのたびに実行されます。', root: [
+    N('Redmine::PluginLoader.load', 'redmine/lib/redmine/plugin_loader.rb', 'plugins/*/lib を Zeitwerk の自動読み込み対象に加え、to_prepare の中で各プラグインの init.rb を load', 'core', [
+      N('Redmine::Plugin.register :redmine_oidc do … end', 'init.rb:6', '名前・バージョン・requires_redmine 6.0 以上を登録', null, [
+        N('settings default: RedmineOidc::Configuration::DEFAULTS', 'init.rb:14', 'ここで定数に触れるので、Zeitwerk が configuration.rb を読み込む。partial は設定画面のテンプレート')
+      ]),
+      N('RedmineOidc::Hooks.instance', 'init.rb:19', 'hooks.rb が読み込まれ、class Hooks < ViewListener の瞬間に Listener.inherited → Redmine::Hook.add_listener で登録される'),
+      N('User.has_many :oidc_user_links, dependent: :destroy', 'init.rb:22', 'すでに関連があれば追加しない（再読み込み対策）'),
+      N('AccountController / ApplicationController / SettingsController.prepend(各 Patch)', 'init.rb:30', 'ancestors に含まれていなければ prepend。以後、同名メソッドはパッチ側が先に呼ばれ、super で本体へ')
+    ]),
+    N('config/routes.rb の読み込み', 'redmine/config/routes.rb:453', 'プラグインの config/routes.rb を instance_eval。/oidc/authorize・callback・link・unlink・admin_unlink/:id を追加', 'core')
+  ]},
+  {id: 'login', h: 'B. GET /login：自動ログインならすぐ OIDC へ', p: 'ログイン画面を開いたとき。自動ログインが無効なら、本体の画面にビューフックでボタンを足すだけです。', root: [
+    N('AccountController#login', AP + '8', 'パッチ版が先に呼ばれる', 'patch', [
+      N('条件：GET · oidc_auto_login が 1 · configured? · local_login なし · 未ログイン', AP + '9', 'Configuration.flag? / Configuration.configured? → Configuration.settings（DEFAULTS + DB + ENV/YAML）'),
+      N('成立 → redirect_to oidc_authorize_path(back_url:)', AP + '11', '→ ツリー C へ', 'br'),
+      N('不成立 → super', AP + '13', '本体の login：GET ならフォーム表示、POST ならパスワード認証', 'core', [
+        N('call_hook(:view_layouts_base_html_head)', 'hooks.rb:9', '_html_head.html.erb：oidc.css を読み込み、OIDC 優先表示ならパスワード欄を隠す CSS'),
+        N('call_hook(:view_account_login_bottom)', 'hooks.rb:5', '_login_bottom.html.erb：「OpenID Connect でログイン」ボタン（リンク先は /oidc/authorize?back_url=…）')
+      ])
+    ])
+  ]},
+  {id: 'authorize', h: 'C. GET /oidc/authorize：合言葉を作ってプロバイダへ送り出す', p: 'state・nonce・PKCE の code_verifier を作ってセッションに保存し、認可 URL へリダイレクトします。', root: [
+    N('ApplicationController の before_action', OC + '11', 'user_setup などは実行。check_if_login_required・check_password_change・check_twofa_activation はスキップ', 'core'),
+    N('OidcController#authorize', OC + '19', null, null, [
+      N('ログイン済み → redirect_back_or_default', OC + '20'),
+      N('start_flow("login", back_url:)', OC + '128', null, null, [
+        N('validate_back_url', OC + '129', '外部サイトへの back_url を捨てる（オープンリダイレクト対策）', 'core'),
+        N('oidc_client → OidcClient.new(Configuration)', CL + '40', 'issuer_url・client_id・secret・scopes・acr_values・追加パラメータを読み込む', null, [
+          N('Configuration.settings', CF + '43', 'DEFAULTS に DB の値を重ね、issuer・client ID・secret は ENV > YAML で上書き'),
+          N('normalize_scopes / parse_extra_params', CL + '137', 'openid を必ず含める。予約済みパラメータは上書き不可')
+        ]),
+        N('client.configured? が false → flash エラーでログイン画面へ', OC + '131'),
+        N('SecureRandom.urlsafe_base64(32) × 2（state, nonce）、OidcClient.generate_code_verifier', OC + '137'),
+        N('client.authorization_url(redirect_uri:, state:, nonce:, code_verifier:)', CL + '62', null, null, [
+          N('OidcClient.code_challenge(verifier)', CL + '32', 'SHA256 → base64url（PKCE S256）'),
+          N('acr_values があれば acr_values と essential な claims を追加', CL + '73'),
+          N('endpoint!("authorization_endpoint")', CL + '197', null, null, [discoveryTree]),
+          N('append_query', CL + '219')
+        ]),
+        N('session[:oidc_flow] = {state, nonce, code_verifier, mode, user_id, back_url, started_at}', OC + '143'),
+        N('redirect_to url, allow_other_host: true', OC + '152', 'プロバイダのログイン画面へ', 'br'),
+        N('rescue RedmineOidc::Error', OC + '153', '「プロバイダに接続できません」を表示してログイン画面へ')
+      ])
+    ])
+  ]},
+  {id: 'callback', h: 'D. GET /oidc/callback：受け取った code を検証済みのクレームに変える', p: 'プラグインの中心です。どの段階で失敗しても fail_flow に集まり、画面には汎用のメッセージだけを出します。', root: [
+    N('OidcController#callback', OC + '34', null, null, [
+      N('flow = session.delete(:oidc_flow)', OC + '35', '取り出すと同時に消す（同じ state は 2 度使えない）'),
+      N('valid_flow?(flow)', OC + '159', 'Hash か · params[:state] と secure_compare で一致か · 開始から 600 秒以内か。NG なら fail_flow(invalid_state)'),
+      N('params[:error] があれば英数字以外を除いて fail_flow(provider_denied)', OC + '41'),
+      N('params[:code] がなければ fail_flow(missing_code)', OC + '48'),
+      N('client.exchange_code(code, redirect_uri:, code_verifier:)', CL + '83', null, null, [
+        N('token_endpoint_auth_method', CL + '155', 'discovery が client_secret_post に対応していれば post、そうでなければ Basic'),
+        N('request_json  POST token_endpoint', CL + '224', 'HTTP エラー時は OAuth の error コードだけをメッセージに含める（oauth_error :251）', 'http')
+      ]),
+      N('client.verify_id_token(id_token, nonce:)', CL + '111', null, null, [
+        N('IdTokenVerifier#verify!', IV + '19', null, null, [
+          N('JWT.decode(id_token, nil, true, …)', IV + '22', 'iss・aud・exp・iat・必須クレームは jwt gem が検証（時刻の誤差は 60 秒まで許容）', 'gem', [
+            N('algorithms', IV + '44', 'discovery の公表値と RS/PS/ES 系の共通部分。none と HS 系は受け付けない'),
+            N('load_jwks(options)', IV + '53', 'jwt gem から呼ばれる。RSA/EC の署名用の鍵だけを渡す', null, [
+              N('client.jwks(force_refresh: kid_not_found)', CL + '115', '普段はキャッシュ。未知の kid のときだけ取り直す', null, [
+                N('jwks_refresh_allowed?', CL + '189', '取り直しは 5 分に 1 回まで'),
+                N('fetch_jwks → request_json  GET jwks_uri', CL + '182', null, 'http')
+              ])
+            ])
+          ]),
+          N('verify_azp!', IV + '64', 'aud が複数なら azp 必須、azp があれば client_id と一致'),
+          N('verify_nonce!', IV + '75', 'セッションの nonce と secure_compare（リプレイ対策）'),
+          N('verify_acr!', IV + '83', 'acr を設定したときだけ'),
+          N('sub が空でないか', IV + '35')
+        ])
+      ]),
+      N('merge_userinfo(client, claims, access_token)', OC + '178', null, null, [
+        N('client.userinfo → request_json  GET userinfo_endpoint', CL + '103', '失敗しても警告だけ出し、ID トークンのクレームで続行', 'http'),
+        N('sub の一致チェック', OC + '189', '違えば ValidationError'),
+        N('iss・sub・aud・nonce・acr などは userinfo で上書きしない', OC + '193')
+      ]),
+      N('flow["mode"] == "link" → handle_link', OC + '62', '→ ツリー G'),
+      N('それ以外 → handle_login(flow, claims, id_token)', OC + '64', '→ ツリー E'),
+      N('rescue RedmineOidc::Error / StandardError → ログに詳細、fail_flow(callback_failed)', OC + '66')
+    ])
+  ]},
+  {id: 'handle', h: 'E. handle_login：誰としてログインさせるかを決める', p: '検証済みのクレームから Redmine のユーザーを 3 段階で探し、見つかったらログインさせます。', root: [
+    N('handle_login(flow, claims, id_token)', OC + '222', null, null, [
+      N('1. OidcUserLink.find_by(issuer:, uid: sub)&.user', OC + '229', '紐付け済みならこれで決まる'),
+      N('2. メールアドレスで照合（email_matching が 1 のとき）', OC + '232', null, null, [
+        N('trusted_email(claims)', OC + '289', 'require_email_verified が 1 なら email_verified == true のときだけメールを信用する'),
+        N('User.find_by_mail(email)', OC + '234', 'その人が同じ issuer の別の ID と紐付け済みなら採用しない', 'core')
+      ]),
+      N('3. 自動登録（auto_registration が 1 のとき）', OC + '246', null, null, [
+        N('auto_register_user(claims, email)', OC + '318', null, null, [
+          N('derive_login(email)', OC + '348', 'メールの @ より前から使える文字だけを残し、重複したら数字を付ける'),
+          N('User.new → random_password → activate / register → save', OC + '324', null, 'core')
+        ]),
+        N('OidcUserLink.create!', OC + '252'),
+        N('有効化待ちなら Mailer.deliver_account_activation_request → ログイン画面へ', OC + '253', null, 'core')
+      ]),
+      N('見つからない → fail_flow(no_matching_user) / 無効なアカウント → fail_flow(user_inactive)', OC + '261'),
+      N('メールで見つけた場合 → OidcUserLink.create!', OC + '273'),
+      N('session_id_token(id_token)', OC + '298', 'ID トークンが 2048 バイト以下のときだけ保持（Cookie の 4KB 制限対策）'),
+      N('2FA 有効 かつ twofa_mode が enforce → start_redmine_twofa', OC + '279', '→ ツリー F'),
+      N('それ以外 → successful_authentication(user, oidc_session)', OC + '366', null, null, [
+        N('user.update_last_login_on!', OC + '368', null, 'core'),
+        N('self.logged_user = user', OC + '369', 'reset_session してからログイン状態にする（セッション固定攻撃対策）', 'core'),
+        N('SessionData.mark(session, id_token)', SD + '12', ':oidc_login = true、:oidc_id_token を保存'),
+        N('update_sudo_timestamp!', OC + '371', 'ログイン直後は sudo モード扱い', 'core'),
+        N('call_hook(:controller_account_success_authentication_after)', OC + '372', '他のプラグイン向けのフック', 'core'),
+        N('redirect_back_or_default my_page_path', OC + '373', null, 'br')
+      ])
+    ])
+  ]},
+  {id: 'twofa', h: 'F. 2FA を挟む場合：本体の 2FA 画面に引き継ぎ、成功後に印を戻す', p: 'OIDC でログインしても、Redmine の 2 要素認証を有効にしているユーザーにはコードの入力を求めます（twofa_mode が enforce のとき）。', root: [
+    N('start_redmine_twofa(user, back_url, oidc_session)', OC + '304', null, null, [
+      N('reset_session', OC + '305', null, 'core'),
+      N('Token.create!(action: "twofa_session") → session[:twofa_session_token] ほか', OC + '306', '本体の password_authentication と同じ形のセッションを作る', 'core'),
+      N('session[:oidc_pending_login] = {id_token, user_id}', OC + '311'),
+      N('Redmine::Twofa.for_user(user).send_code', OC + '313', 'メール方式ならここでコードを送信', 'core'),
+      N('redirect_to account_twofa_confirm_path', OC + '315', null, 'br')
+    ]),
+    N('GET /account/twofa/confirm → AccountController#twofa_confirm', 'redmine/app/controllers/account_controller.rb:216', 'コード入力画面', 'core'),
+    N('POST /account/twofa → AccountController#twofa', 'redmine/app/controllers/account_controller.rb:221', null, 'core', [
+      N('@twofa.verify!(code) → handle_active_user(user)', 'redmine/app/controllers/account_controller.rb:325', null, 'core', [
+        N('successful_authentication(user)', AP + '34', 'パッチ版が先に呼ばれる', 'patch', [
+          N('pending = session.delete(:oidc_pending_login)', AP + '35', 'super の reset_session で消える前に取り出す'),
+          N('super', AP + '36', '本体：logged_user=（reset_session）、call_hook、redirect', 'core'),
+          N('pending["user_id"] == user.id なら SessionData.mark(session, pending["id_token"])', AP + '37', 'OIDC でログインした印を新しいセッションに戻す')
+        ]),
+        N('update_sudo_timestamp!', 'redmine/app/controllers/account_controller.rb:327', null, 'core')
+      ])
+    ])
+  ]},
+  {id: 'link', h: 'G. POST /oidc/link：ログイン中のアカウントに OIDC の ID を紐付ける', p: '個人設定の「OIDC アカウントを紐付け」ボタンから。流れは C・D と同じで、最後の振り分けだけが違います。', root: [
+    N('before_action :require_login', OC + '14', null, 'core'),
+    N('require_sudo_mode :link', OC + '16', '最近パスワードを入力していなければ、まずパスワードの再入力を求める', 'core'),
+    N('OidcController#link → start_flow("link", user_id: User.current.id)', OC + '29', '以降はツリー C と同じ。プロバイダから戻ると callback（ツリー D）'),
+    N('handle_link(flow, claims)', OC + '197', null, null, [
+      N('User.current がフロー開始時の user_id と同じか', OC + '199', '違えば fail_flow(invalid_state)'),
+      N('OidcUserLink.find_by(issuer:, uid:)', OC + '206', '自分のもの → 「紐付け済み」、他人のもの → エラー、なし → create!'),
+      N('redirect_to my_account_path', OC + '219', null, 'br')
+    ])
+  ]},
+  {id: 'unlink', h: 'H. 紐付けの解除', p: '利用者本人による解除と、管理者による解除があります。どちらも sudo モードが必要です。', root: [
+    N('POST /oidc/unlink?id= → OidcController#unlink', OC + '74', 'require_login + sudo。User.current.oidc_user_links から探すので、他人の紐付けは消せない', null, [
+      N('link.destroy → my_account_path へ', OC + '77')
+    ]),
+    N('POST /oidc/admin_unlink/:id → OidcController#admin_unlink', OC + '86', 'require_admin + sudo', null, [
+      N('OidcUserLink.find_by(id:).destroy → そのユーザーの編集画面へ', OC + '90')
+    ])
+  ]},
+  {id: 'logout', h: 'I. POST /logout：必要ならプロバイダ側もログアウトさせる', p: 'RP-Initiated Logout を有効にし、OIDC でログインしたセッションのときだけ、プロバイダのログアウト画面へ送ります。', root: [
+    N('AccountController#logout', AP + '19', 'パッチ版が先に呼ばれる', 'patch', [
+      N('POST かつログイン中 → rp_logout_url', AP + '42', null, null, [
+        N('SessionData.oidc_login?(session)', SD + '17', 'パスワードでログインしたセッションなら nil'),
+        N('Configuration.flag?("rp_initiated_logout") && configured?', AP + '44'),
+        N('OidcClient.new.end_session_url(post_logout_redirect_uri:, id_token_hint:)', CL + '125', 'discovery に end_session_endpoint がなければ nil。client_id も付ける', null, [
+          N('discovery（キャッシュ）', CL + '53'),
+          N('SessionData.id_token(session)', SD + '21', 'id_token_hint に使う')
+        ]),
+        N('rescue RedmineOidc::Error → 警告を出して nil', AP + '50', '通常のログアウトに切り替える')
+      ]),
+      N('URL あり → logout_user → redirect_to url, allow_other_host: true', AP + '22', 'Redmine 側を先にログアウトさせてからプロバイダへ。プロバイダは post_logout_redirect_uri に戻す', 'br'),
+      N('URL なし → super', AP + '25', '本体の通常のログアウト', 'core')
+    ])
+  ]},
+  {id: 'each', h: 'J. 毎リクエスト：2FA の強制設定から OIDC ログインを外す', p: 'Redmine の設定で 2FA が必須でも、twofa_mode が bypass なら、OIDC でログインした人に 2FA の設定を強制しません。', root: [
+    N('ApplicationController before_action :check_twofa_activation', 'application_controller_patch.rb:8', 'パッチ版が先に呼ばれる', 'patch', [
+      N('SessionData.oidc_login?(session) && Configuration.twofa_bypass?', 'application_controller_patch.rb:9', '両方 true なら session[:must_activate_twofa] を消す'),
+      N('super', 'application_controller_patch.rb:12', 'must_activate_twofa が残っていれば 2FA の設定画面へ', 'core')
+    ])
+  ]},
+  {id: 'settings', h: 'K. 設定画面：client secret をブラウザに返さない', p: 'GET では secret を表示せず、POST で空欄なら保存済みの値を補います。', root: [
+    N('SettingsController#plugin（id = redmine_oidc）', 'settings_controller_patch.rb:9', 'パッチ版が先に呼ばれる', 'patch', [
+      N('POST のとき：client_secret_clear が 1 なら secret を空に', 'settings_controller_patch.rb:12'),
+      N('POST のとき：secret が空欄なら Setting.plugin_redmine_oidc の値を補う', 'settings_controller_patch.rb:14', '本体はハッシュ丸ごと置き換えて保存するため'),
+      N('super', 'settings_controller_patch.rb:19', 'POST：Setting.plugin_redmine_oidc = params[:settings]。GET：partial を描画', 'core', [
+        N('settings/_redmine_oidc_settings.html.erb', 'app/views/settings/', 'Configuration.external_source(key) で ENV・YAML 由来の項目を入力不可に。コールバック URL は OidcController.default_url_options から生成')
+      ])
+    ])
+  ]},
+  {id: 'views', h: 'L. 個人設定とユーザー編集の画面', p: 'どちらも本体のビューが call_hook を呼び、Hooks がテンプレートを差し込みます。', root: [
+    N('call_hook(:view_my_account) → _my_account.html.erb', 'hooks.rb:7', '紐付け状況の表示、「紐付け」（POST /oidc/link）と「解除」（POST /oidc/unlink）のボタン', 'core'),
+    N('call_hook(:view_users_form) → _users_form.html.erb', 'hooks.rb:11', '管理者にだけ紐付け状況と「解除」（POST /oidc/admin_unlink/:id）を表示', 'core')
+  ]}
+];
+
+const nodeHtml = n => {
+  const t = n.k ? TAG[n.k] : null;
+  let h = '<li><span class="m">' + esc(n.m) + '</span>';
+  if (t) h += '<span class="tag ' + t[0] + '">' + esc(t[1]) + '</span>';
+  if (n.f) h += '<span class="f">' + esc(n.f) + '</span>';
+  if (n.d) h += '<div class="d">' + esc(n.d) + '</div>';
+  if (n.c && n.c.length) h += '<ul>' + n.c.map(nodeHtml).join('') + '</ul>';
+  return h + '</li>';
+};
+$('treeHost').innerHTML = trees.map(t =>
+  '<h3 id="tree-' + t.id + '">' + esc(t.h) + '</h3><p>' + esc(t.p) + '</p><div class="panel"><ul class="tree">' + t.root.map(nodeHtml).join('') + '</ul></div>'
+).join('');
+
+/* ---------- session keys ---------- */
+const sess = [
+  [':oidc_flow', 'start_flow（oidc_controller.rb:143）', 'callback の最初（:35）で取り出して削除', 'state・nonce・code_verifier・mode（login / link）・user_id・back_url・started_at。行って戻る間の合言葉'],
+  [':oidc_login', 'successful_authentication（:370）、2FA 後は AccountControllerPatch（:37）', 'ログアウト時（reset_session）', 'OIDC でログインした印。RP ログアウトと 2FA 免除の判定に使う'],
+  [':oidc_id_token', '同上（2048 バイト以下のときだけ）', 'ログアウト時', 'RP ログアウトで id_token_hint として送る'],
+  [':oidc_pending_login', 'start_redmine_twofa（:311）', '2FA 成功時にパッチが取り出す', '{id_token, user_id}。reset_session をまたいで OIDC の印を引き継ぐ'],
+  [':twofa_session_token ほか', 'start_redmine_twofa（:306-310）', '本体の destroy_twofa_session', '本体の 2FA 画面が使う。password_authentication が作るものと同じ形']
+];
+$('sessRows').innerHTML = sess.map(r => row([cd(r[0]), esc(r[1]), esc(r[2]), esc(r[3])])).join('');
+
+/* ---------- errors ---------- */
+const errs = [
+  ['start_flow', 'ログに理由を出し、「プロバイダに接続できません」を表示してログイン画面へ'],
+  ['callback', 'ログに例外のクラスと理由を出し、画面には汎用のエラーだけ。StandardError も同様に受け止める'],
+  ['merge_userinfo', 'ProviderError は警告だけ出して ID トークンのクレームで続行。sub 不一致は ValidationError として callback へ'],
+  ['rp_logout_url', '警告を出して nil を返し、通常のログアウトに切り替える']
+];
+$('errRows').innerHTML = errs.map(r => row([cd(r[0]), esc(r[1])])).join('');
+
+/* ---------- security ---------- */
+const sec = [
+  ['ログイン CSRF・応答の差し替え', 'state をセッションに保存し、戻りで secure_compare。1 回で消し、600 秒で失効', 'oidc_controller.rb:137, 159'],
+  ['ID トークンの再利用', 'nonce を認可要求に入れ、ID トークンの nonce と照合', 'id_token_verifier.rb:75'],
+  ['認可コードの横取り', 'PKCE（S256）。code_verifier はセッションだけに置く', 'oidc_client.rb:28-38, 70'],
+  ['ID トークンの偽造', 'JWKS の公開鍵で署名を検証。none・HS 系は拒否。iss・aud・exp・iat・azp も検証', 'id_token_verifier.rb:22-36'],
+  ['IdP mix-up', 'discovery の issuer が設定値と一致しなければ拒否', 'oidc_client.rb:170'],
+  ['なりすまし（メール）', 'email_verified が true のメールだけで照合。同じ issuer の別 ID と紐付け済みのアカウントには付けない', 'oidc_controller.rb:232-243, 289'],
+  ['オープンリダイレクト', 'back_url は本体の validate_back_url で検証してから保存', 'oidc_controller.rb:129'],
+  ['セッション固定', 'ログイン時に logged_user= が reset_session', 'oidc_controller.rb:369'],
+  ['紐付けの乗っ取り', 'link・unlink・admin_unlink は POST のみ、sudo モード必須。戻ったときのユーザーが開始時と同じか確認', 'oidc_controller.rb:16, 199'],
+  ['平文通信', 'プロバイダの URL は https のみ（localhost などは例外）', 'oidc_client.rb:205'],
+  ['secret の漏えい', '設定画面に secret を出さない。ENV・YAML に置ける。エラーには OAuth の error コードしか出さない', 'settings_controller_patch.rb、configuration.rb、oidc_client.rb:251'],
+  ['2FA の迂回', 'twofa_mode が enforce なら、OIDC ログインでも Redmine の 2FA を通す', 'oidc_controller.rb:279, 304']
+];
+$('secRows').innerHTML = sec.map(r => row([esc(r[0]), esc(r[1]), '<span class="f" style="margin:0">' + esc(r[2]) + '</span>'])).join('');
+
+/* ---------- parts ---------- */
+const parts = [
+  ['init.rb', '起動時の配線：プラグイン登録・フック登録・関連追加・prepend', '—'],
+  ['config/routes.rb', '/oidc/* の 5 ルート', '—'],
+  ['app/controllers/oidc_controller.rb', 'ログイン・紐付けの流れ全体。セッションとユーザーの扱い', 'authorize, callback, link, unlink, admin_unlink, start_flow, handle_login, handle_link, successful_authentication'],
+  ['lib/redmine_oidc/oidc_client.rb', 'プロバイダとの通信。discovery・JWKS のキャッシュ、PKCE、URL の組み立て', 'authorization_url, exchange_code, userinfo, verify_id_token, jwks, end_session_url, request_json'],
+  ['lib/redmine_oidc/id_token_verifier.rb', 'ID トークンの検証（OIDC Core 3.1.3.7）', 'verify!, load_jwks, verify_azp!, verify_nonce!, verify_acr!'],
+  ['lib/redmine_oidc/configuration.rb', '設定値の読み出し窓口。ENV > YAML > DB', 'settings, [], flag?, issuer_url, configured?, twofa_bypass?, external_source'],
+  ['lib/redmine_oidc/session_data.rb', 'セッションに置く OIDC の印', 'mark, oidc_login?, id_token'],
+  ['lib/redmine_oidc/account_controller_patch.rb', '自動ログイン、RP ログアウト、2FA 後の印の復元', 'login, logout, successful_authentication, rp_logout_url'],
+  ['lib/redmine_oidc/application_controller_patch.rb', '2FA の強制設定からの除外（bypass 時）', 'check_twofa_activation'],
+  ['lib/redmine_oidc/settings_controller_patch.rb', 'client secret を保持したまま設定を保存', 'plugin'],
+  ['lib/redmine_oidc/hooks.rb', '4 つのビューフックとテンプレートの対応', 'render_on × 4'],
+  ['lib/redmine_oidc.rb', '名前空間と例外クラス', 'Error, ProviderError, ValidationError'],
+  ['app/models/oidc_user_link.rb', '(issuer, uid) と Redmine ユーザーの対応。issuer + uid で一意', 'belongs_to :user'],
+  ['app/views/', 'hooks/redmine_oidc/*.erb（4 つ）、settings/_redmine_oidc_settings.html.erb', '—']
+];
+$('partRows').innerHTML = parts.map(r => row([cd(r[0]), esc(r[1]), esc(r[2])])).join('');
+}
+</script>
+</body>
+</html>
